@@ -10,6 +10,7 @@ from .fan_replay import service as calibration_service
 from .building_cohorts import service as monitor_service
 from .filter_inspection import service as dispatch_service
 from .hvac_reconciliation import service as audit_service
+from .shift_handover import service as handover_service
 from .pressure_epochs import contracts as window_contract
 
 PRESET = Path(__file__).resolve().parents[2] / 'sample_data' / 'duct_checklists_sample.json'
@@ -20,7 +21,8 @@ MODULES = (('duct_checklists', '机组点检'),
  ('fan_replay', '标定回放'),
  ('building_cohorts', '机房分组'),
  ('filter_inspection', '过滤复标'),
- ('hvac_reconciliation', '设备核销'))
+ ('hvac_reconciliation', '设备核销'),
+ ('shift_handover', '交接准备单'))
 DISPLAY = {'title': '新风滤网压差复标',
  'object_name': '新风机组',
  'unit': '异动分',
@@ -104,6 +106,10 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     drift = monitor_service.scan_current(baseline, features.live, state.fingerprint)
     coverage = monitor_service.coverage_by_group(features.calibration, features.live)
     allocation = dispatch_service.plan_jobs(checked_live, drift.domain, capacity, mode)
+    handover_policy = dispatch_service.Policy.select(capacity, mode)
+    handover_sheet, handover_plan = handover_service.issue_sheet(
+        checked_live, windows.live, handover_policy, as_of, mode, frozenset(drift.domain))
+    handover_ledger = handover_service.empty_ledger(handover_sheet)
     closed = audit_service.close_batch(documents, intake, windows, allocation, state.fingerprint, kernel.name, mode)
     states = dict(closed.totals.states)
     overview = [
@@ -132,6 +138,9 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
         stage_at(5, f'{drift.status} · {len(drift.domain)} 张单据需外推判读', monitor_service.shift_evidence(drift, coverage) + operating_shift),
         stage_at(6, f'本班占用 {allocation.capacity-allocation.balance} / {allocation.capacity} 个工位单位', dispatch_service.action_evidence(allocation) + dispatch_service.operating_group(checked_live, allocation)),
         stage_at(7, f'处置凭证 {closed.stamp} · 额度守恒', audit_service.reconciliation_evidence(closed) + field_evidence['执行业务单']),
+        stage_at(8, f'正式工位 {handover_sheet.formal_used}/{handover_sheet.capacity} · '
+                    f'暂缓预留 {handover_sheet.reserved_units} · 待核 {len(handover_sheet.pending)} 单',
+                 handover_service.sheet_evidence(handover_sheet), ()),
     ]
     details[6]['operating_rows'] = operating_rows
     details[6]['operating_title'] = '标准档复标单'
@@ -148,10 +157,27 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
         row['joint_experiments'] = feature_service.render_joint_experiments(current,state,estimate)
     details[7]['records'].extend(audit_service.site_checklist(row_list))
     details[7]['records'].extend(audit_service.intervention_summary(row_list))
+    handover_rows = [{'单号': row.key, '作业区': row.cohort, '交接类别': row.category,
+                      '基线处置': row.baseline_state, '保留原因': row.hold_reason or '—',
+                      '用量': row.cost, '占正式工位': '是' if row.occupies_station else '否',
+                      '准备单处置': row.final_state, '估计': row.estimate}
+                     for row in handover_sheet.rows]
+    source_rows = [{'来源': s.cohort, '来源结论': s.category, '机组数': s.total,
+                    '暂缓机组': s.held, '可开工机组': s.ready,
+                    '预留工位': s.reserved_units, '判定依据': s.reason}
+                   for s in handover_sheet.sources]
+    details[8]['records'] = details[8]['records'] + source_rows
+    details[8]['handover_rows'] = handover_rows
+    details[8]['release_rows'] = handover_service.release_evidence(handover_ledger)
     overview_report = {'capacity' : capacity, 'mode': mode, 'as_of': as_of, 'sample_hash': closed.batch_hash,
               'policy_hash': closed.policy_hash, 'feature_stamp': state.fingerprint,
               'model': kernel.name, 'run_id': closed.stamp, 'object_name': DISPLAY['object_name'],
               'unit': DISPLAY['unit'], 'sections': details, 'flow_counts': list(states.items()),
+              'handover': {'formal_used': handover_sheet.formal_used,
+                           'formal_balance': handover_sheet.formal_balance,
+                           'reserved_units': handover_sheet.reserved_units,
+                           'held_sources': list(handover_sheet.held_sources),
+                           'pending_count': len(handover_sheet.pending)},
               'measures': {'pressure_pa': ('滤网压差', 'Pa'),
  'fan_pct': ('风机档位', '%'),
  'flow_cmh': ('供风量', 'm³/h'),

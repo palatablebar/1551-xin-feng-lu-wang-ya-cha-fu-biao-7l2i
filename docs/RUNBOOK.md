@@ -16,3 +16,13 @@ docker compose exec -T app python -m ductwatch.entry evaluate --input sample_dat
 ```
 
 在网页筛选单号、作业区或原因，点击结果中的单号查看完整字段与处置证据。下载 JSON 可检视结果、对照原始资料摘要和模型特征版本。
+
+## 交接准备单
+
+第 9 环节 `shift_handover` 给出本班可开工、整组待证、仅扣待核三类分流。环节顶部核对正式工位余额与暂缓预留工位，明细表保留每条单的保留原因和「占正式工位」标记，底部「补证释放台账」登记补证去向；台账为空时显示本班尚无释放记录。
+
+```sh
+docker compose exec -T app python -m pytest tests/test_shift_handover.py -q
+```
+
+补证释放为一次性操作，同一单号二次补证会被 `ArithmeticError` 拒收；释放导致正式工位超出容量时同样拒签。晚到结果不回写拟合，特征版本（`feature_stamp`）在补证前后保持不变。

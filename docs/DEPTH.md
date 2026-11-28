@@ -16,6 +16,7 @@ AI/ML · 传统ML · 中型
 | M6 | 机房分组 | 差异定位和外推审查 | `src/ductwatch/building_cohorts/service.py` | `tests/test_building_cohorts.py` |
 | M7 | 过滤复标 | 硬规则与额度分配 | `src/ductwatch/filter_inspection/service.py` | `tests/test_filter_inspection.py` |
 | M8 | 设备核销 | 单据及额度证据 | `src/ductwatch/hvac_reconciliation/service.py` | `tests/test_hvac_reconciliation.py` |
+| M9 | 交接准备单 | 待核翻转、暂缓来源与补证释放 | `src/ductwatch/shift_handover/service.py` | `tests/test_shift_handover.py` |
 
 ## 深度登记
 
@@ -30,3 +31,9 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/ductwatch/fan_replay/service.py` | `tests/test_fan_replay.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/ductwatch/flow_subspace/service.py` | `tests/test_flow_subspace.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/ductwatch/flow_subspace/service.py` | `tests/test_flow_subspace.py::test_mismatched_model_input_version_fails` |
+| TRAP-61 | 截止日当天回结果 | 结果日 `>= as_of` 仍登记待核，不视为证据齐全 | `src/ductwatch/shift_handover/service.py` | `tests/test_shift_handover.py::test_pending_includes_same_day_result_but_not_matured` |
+| TRAP-62 | 待核结果能否改变开工结论 | 仅观察态单被实绩异常推上工位才算翻转；候选/硬规则不翻转 | `src/ductwatch/shift_handover/service.py` | `tests/test_shift_handover.py::test_observation_ticket_flips_but_candidate_does_not` |
+| TRAP-63 | 翻转单拖累整组 | 翻转来源整体暂缓，同来源候选单连带不占正式工位 | `src/ductwatch/shift_handover/service.py` | `tests/test_shift_handover.py::test_flipping_ticket_holds_whole_source_as_group_pending` |
+| TRAP-64 | 暂缓来源占用工位 | 预留工位独立于正式余额，正式工位只给可开工来源 | `src/ductwatch/shift_handover/service.py` | `tests/test_shift_handover.py::test_held_source_does_not_consume_formal_station_balance` |
+| TRAP-65 | 补证重复释放 | 同一单号二次补证被拒，释放后工位余额仍守恒 | `src/ductwatch/shift_handover/service.py` | `tests/test_shift_handover.py::test_release_is_idempotent_and_records_destination` |
+| TRAP-66 | 晚到结果进入历史拟合 | 补证不回写冻结特征，特征版本与既有决策保持不变 | `src/ductwatch/pipeline.py` | `tests/test_shift_handover.py::test_late_arriving_result_keeps_feature_caliber_unchanged` |

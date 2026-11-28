@@ -130,6 +130,23 @@ function showDetail() {
         card.append(plan);
     }
     showTables(card,panel.records);
+    if (panel.handover_rows?.length) {
+        const held = node('details',undefined,'rejected');
+        held.open = true;
+        held.append(node('summary',`交接准备单 · 保留原因与工位占用 · ${panel.handover_rows.length} 条`));
+        showTables(held,panel.handover_rows,{linkKey:'单号',choose: record => {
+            const ticket = ledger.rows.find(item => item.key === record['单号']);
+            if (ticket) inspect(ticket);
+        }});
+        card.append(held);
+    }
+    if (panel.release_rows) {
+        const released = node('details',undefined,'rejected');
+        released.append(node('summary',`补证释放台账 · 去向可查 · ${panel.release_rows.length} 条`));
+        if (panel.release_rows.length) showTables(released,panel.release_rows);
+        else released.append(node('p','本班尚无补证释放记录','empty'));
+        card.append(released);
+    }
     if (panel.errors.length > 0) {
         const rejected = node('details',undefined,'rejected');
         rejected.append(node('summary',`隔离 ${panel.errors.length} 条`));
